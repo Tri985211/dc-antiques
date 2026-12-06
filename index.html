@@ -259,5 +259,16 @@ $('only').addEventListener('change', render);
 paintHeroes();
 render();
 </script>
+<script>
+/* 访问计数：异步、失败静默；file:// 离线打开时不会报错 */
+(function () {
+  try {
+    var q = '?p=dc-antiques&w=' + encodeURIComponent(window.innerWidth) +
+            '&r=' + encodeURIComponent(document.referrer || '');
+    var im = new Image();
+    im.src = 'https://jiancha.site/dc/hit' + q + '&t=' + Date.now();
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
