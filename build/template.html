@@ -151,6 +151,21 @@ const DONE_KEY = 'dc_relic_done_v1';
 let done = new Set();
 try { done = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || '[]')); } catch (e) {}
 function saveDone(){ try { localStorage.setItem(DONE_KEY, JSON.stringify([...done])); } catch (e) {} }
+/* 支持用链接批量导入标记：.../#done=id1,id2  或  ?done=id1,id2 —— 只写本机 localStorage，然后清掉地址栏参数 */
+(function(){
+  try {
+    const m = (location.search + '&' + location.hash).match(/[?&#]done=([^&#]+)/);
+    if (!m) return;
+    const known = new Set(RELICS.map(r => r.id));
+    let n = 0;
+    decodeURIComponent(m[1]).split(',').map(s => s.trim().toLowerCase()).filter(Boolean).forEach(x => {
+      if (known.has(x) && !done.has(x)) { done.add(x); n++; }
+    });
+    if (n) saveDone();
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
+    window.__imported = n;
+  } catch (e) {}
+})();
 
 function img(id, cls){
   const el = document.createElement('img');
