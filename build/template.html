@@ -166,6 +166,18 @@ function saveDone(){ try { localStorage.setItem(DONE_KEY, JSON.stringify([...don
     window.__imported = n;
   } catch (e) {}
 })();
+/* 本机预设（只有本地文件里带内容，线上版是空数组）：首次打开时并入标记，之后完全由 localStorage 说了算 */
+(function(){
+  try {
+    const PRE = __PRESET__;
+    if (!PRE || !PRE.length) return;
+    if (localStorage.getItem('dc_relic_preset_v1')) return;
+    const known = new Set(RELICS.map(r => r.id));
+    PRE.forEach(x => { if (known.has(x)) done.add(x); });
+    saveDone();
+    localStorage.setItem('dc_relic_preset_v1', '1');
+  } catch (e) {}
+})();
 
 function img(id, cls){
   const el = document.createElement('img');
