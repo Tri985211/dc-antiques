@@ -40,6 +40,14 @@ h1 em{font-style:normal;color:var(--ac)}
 .tg{font-size:11.5px;padding:1px 8px;border-radius:20px;background:#243043;color:#9fc0ea;border:1px solid #2f4260}
 .tg.hero{background:#3a2c12;color:#f0c062;border-color:#5c4517}
 .tg.dis{background:#3a1d1d;color:#f08a8a;border-color:#5c2424}
+/* 已收集标记 */
+.card.got{border-color:#2f6a4a}
+.got{font-size:11.5px;padding:3px 9px;border-radius:8px;background:#1c2230;border:1px solid #2f3a4c;
+  color:#7f8ea6;cursor:pointer;flex:0 0 auto;font-family:inherit;white-space:nowrap}
+.got:hover{border-color:#46536a;color:#a9bad2}
+.got.on{background:#17351f;border-color:#2f6a4a;color:#7fe0a8;font-weight:600}
+.clr{background:none;border:none;color:#7f8ea6;text-decoration:underline;cursor:pointer;font-family:inherit;font-size:12.5px;padding:0 2px}
+.clr:hover{color:#e0a349}
 
 /* 英雄选择 */
 .hwrap{background:var(--panel);border:1px solid var(--bd);border-radius:13px;padding:11px 12px 12px}
@@ -114,6 +122,7 @@ footer b{color:var(--mu)}
 <div class="bar">
   <div class="search"><input id="q" type="text" placeholder="搜索古董名 / 效果关键词，如 护甲、召唤、冷却"></div>
   <label class="chk" id="onlyWrap"><input id="only" type="checkbox">只看计入收藏（__NCOLL__ 件）</label>
+  <label class="chk" id="onlyGoneWrap" style="display:none"><input id="onlyGone" type="checkbox">只看未收集</label>
 </div>
 
 <div class="hwrap" id="hwrap">
@@ -138,6 +147,10 @@ const $ = id => document.getElementById(id);
 let cur = HEROES[0].k;
 let mode = 'ant';
 const RELICS = DATA.relics || [], RHN = DATA.rhero || {};
+const DONE_KEY = 'dc_relic_done_v1';
+let done = new Set();
+try { done = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || '[]')); } catch (e) {}
+function saveDone(){ try { localStorage.setItem(DONE_KEY, JSON.stringify([...done])); } catch (e) {} }
 
 function img(id, cls){
   const el = document.createElement('img');
@@ -300,6 +313,20 @@ function relicCard(r){
   mid.appendChild(pr);
   top.appendChild(mid);
   if (r.act) { const s = el('div', 'st', '⚡'); s.title = '可主动使用'; top.appendChild(s); }
+  const got = el('button', 'got' + (done.has(r.id) ? ' on' : ''), done.has(r.id) ? '✓ 已收集' : '标记已收集');
+  got.type = 'button';
+  got.title = '标记/取消：这件纪念品我已经做出来了（记在这台设备的浏览器里，下次打开还在）';
+  got.addEventListener('click', () => {
+    if (done.has(r.id)) done.delete(r.id); else done.add(r.id);
+    saveDone();
+    const on = done.has(r.id);
+    got.classList.toggle('on', on);
+    got.textContent = on ? '✓ 已收集' : '标记已收集';
+    c.classList.toggle('got', on);
+    refreshRelicSummary();
+  });
+  top.appendChild(got);
+  if (done.has(r.id)) c.classList.add('got');
   c.appendChild(top);
 
   const tags = el('div', 'tags');
@@ -315,17 +342,47 @@ function relicCard(r){
   return c;
 }
 
+let relSum = null;
+function relicSummaryText(){
+  const nHero = RELICS.filter(r => r.h).length;
+  const nDone = RELICS.filter(r => done.has(r.id)).length;
+  const q = $('q').value.trim();
+  const list = RELICS.filter(r => (!q || r.n.includes(q) || (r.e || '').includes(q)) && (!$('onlyGone').checked || !done.has(r.id)));
+  return '共 ' + RELICS.length + ' 件纪念品（通用 ' + (RELICS.length - nHero) + ' · 英雄限定 ' + nHero + '）'
+       + ' · 已收集 ' + nDone + ' / ' + RELICS.length
+       + (q || $('onlyGone').checked ? ' · 当前显示 ' + list.length + ' 件' : '');
+}
+function refreshRelicSummary(){
+  if (!relSum) return;
+  relSum.firstChild.textContent = relicSummaryText();
+  const b = relSum.querySelector('.clr');
+  if (b) b.style.display = RELICS.some(r => done.has(r.id)) ? '' : 'none';
+  if ($('onlyGone').checked) render();
+}
 function renderRelics(){
   const q = $('q').value.trim();
   const box = $('cards'); box.textContent = '';
-  const list = RELICS.filter(r => !q || r.n.includes(q) || (r.e || '').includes(q));
-  const nHero = RELICS.filter(r => r.h).length;
+  const onlyGone = $('onlyGone').checked;
+  const list = RELICS.filter(r => (!q || r.n.includes(q) || (r.e || '').includes(q)) && (!onlyGone || !done.has(r.id)));
   const sum = el('div');
   sum.style.gridColumn = '1 / -1';
   sum.style.cssText += 'color:#95a7c0;font-size:13px;margin:3px 0 2px';
-  sum.textContent = '共 ' + RELICS.length + ' 件纪念品（通用 ' + (RELICS.length - nHero) + ' · 英雄限定 ' + nHero + '）' + (q ? '，匹配 ' + list.length + ' 件' : '');
+  sum.appendChild(document.createTextNode(relicSummaryText()));
+  const clr = el('button', 'clr', '清空标记');
+  clr.type = 'button';
+  clr.style.display = RELICS.some(r => done.has(r.id)) ? '' : 'none';
+  clr.addEventListener('click', () => {
+    if (!confirm('清空全部已收集标记？')) return;
+    done.clear(); saveDone(); render();
+  });
+  sum.appendChild(document.createTextNode(' '));
+  sum.appendChild(clr);
+  relSum = sum;
   box.appendChild(sum);
-  if (!list.length) { box.appendChild(el('div', 'empty', '没有匹配的纪念品，换个关键词试试。')); return; }
+  if (!list.length) {
+    box.appendChild(el('div', 'empty', onlyGone ? '没有未收集的纪念品啦 🎉' : '没有匹配的纪念品，换个关键词试试。'));
+    return;
+  }
   list.forEach(r => box.appendChild(relicCard(r)));
 }
 
@@ -333,11 +390,13 @@ function setMode(m){
   mode = m;
   $('tabA').classList.toggle('on', m === 'ant');
   $('tabR').classList.toggle('on', m === 'rel');
+  $('onlyGoneWrap').style.display = m === 'rel' ? '' : 'none';
   $('q').placeholder = m === 'rel' ? '搜索纪念品名 / 效果关键词，如 复活、眩晕、金币'
                                    : '搜索古董名 / 效果关键词，如 护甲、召唤、冷却';
   render();
 }
 $('tabA').addEventListener('click', () => setMode('ant'));
+$('onlyGone').addEventListener('change', render);
 $('tabR').addEventListener('click', () => setMode('rel'));
 $('tnA').textContent = DATA.nall + ' 件';
 $('tnR').textContent = RELICS.length + ' 件';
